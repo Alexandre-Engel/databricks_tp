@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sales-pipeline"
+version = "1.0.0"
+description = "TP2 --- Industrialisation du traitement Spark : projet Python packagé"
+authors = [
+  { name="Alexandre Engel", email="aengel@aubay.com" }
+]
+requires-python = ">=3.10"
+dependencies = [
+  "pyspark",
+  "pyyaml"
+]
+
+[project.scripts]
+sales-pipeline = "sales_pipeline.main:main"

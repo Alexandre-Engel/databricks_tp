@@ -1,0 +1,245 @@
+# sales_pipeline/config/config.yaml
+
+# Chemins des données
+paths:
+  raw_data_base: "/Volumes/workspace/default/databricks2"
+  catalogue: "catalogue_produits.csv"
+
+# Bases de données pour chaque couche
+database:
+  bronze: "bronze_sales"
+  silver: "silver_sales"
+  gold: "gold_sales"
+
+# Configuration des boutiques
+boutiques:
+  new_york:
+    country: "USA"
+    currency: "USD"
+    timezone: "America/New_York"
+    exchange_rate_to_eur: 0.92
+    # Liste explicite des fichiers (approche professionnelle)
+    files:
+      - filename: "new_york_sales_april_2024.csv"
+        month: "april"
+        year: "2024"
+      - filename: "new_york_sales_march_2024.csv"
+        month: "march"
+        year: "2024"
+  
+  paris:
+    country: "France"
+    currency: "EUR"
+    timezone: "Europe/Paris"
+    exchange_rate_to_eur: 1.0
+    files:
+      - filename: "paris_sales_april_2024.csv"
+        month: "april"
+        year: "2024"
+      - filename: "paris_sales_march_2024.csv"
+        month: "march"
+        year: "2024"
+  
+  tokyo:
+    country: "Japon"
+    currency: "JPY"
+    timezone: "Asia/Tokyo"
+    exchange_rate_to_eur: 0.0062
+    files:
+      # Ajoute tes fichiers Tokyo ici
+      - filename: "tokyo_sales_april_2024.csv"
+        month: "april"
+        year: "2024"
+      - filename: "tokyo_sales_march_2024.csv"
+        month: "march"
+        year: "2024"
+
+# Configuration de l'ingestion
+ingestion:
+  file_format: "csv"
+  options:
+    header: "true"
+    inferSchema: "true"
+    encoding: "UTF-8"
+    sep: ","
+  # Archivage désactivé en serverless (pas d'accès à dbutils)
+  archive_after_ingestion: false
+  # Si besoin d'historique
+  write_mode: "overwrite"
+
+# Configuration du nettoyage (Silver)
+silver:
+  # Format des dates en entrée (Bronze)
+  date_format: "dd/MM/yyyy"
+
+  # Colonnes critiques (doivent être non nulles après standardisation)
+  critical_columns:
+    - "Date_Vente"
+    - "Nom_Produit"
+    - "Montant_Total"
+    - "Quantité"
+
+  # Règles de validation métier
+  validation_rules:
+    montant_total_positive: true
+    quantite_positive: true
+
+  column_mappings:
+    us_like:
+      ID_Sale: "ID_Vente_Metier"
+      Sale_Date: "Date_Vente"
+      Product_Name: "Nom_Produit"
+      Category: "Catégorie"
+      Unit_Price: "Prix_Unitaire"
+      Quantity: "Quantité"
+      Total_Amount: "Montant_Total"
+
+    fr_like:
+      ID_Vente: "ID_Vente_Metier"
+      Date_Vente: "Date_Vente"
+      Nom_Produit: "Nom_Produit"
+      Catégorie: "Catégorie"
+      Prix_Unitaire: "Prix_Unitaire"
+      Quantité: "Quantité"
+      Montant_Total: "Montant_Total"
+
+  # Schéma cible Silver (documentaire)
+  target_schema:
+    ID_Vente:
+      type: "long"
+      description: "Identifiant technique Silver"
+    ID_Vente_Metier:
+      type: "integer"
+      description: "Identifiant métier provenant de la boutique"
+    Date_Vente:
+      type: "date"
+      description: "Date de la vente"
+    Nom_Produit:
+      type: "string"
+      description: "Nom du produit en français"
+    Catégorie:
+      type: "string"
+      description: "Catégorie du produit en français"
+    Prix_Unitaire:
+      type: "decimal(10,2)"
+      description: "Prix unitaire dans la devise locale"
+    Quantité:
+      type: "integer"
+      description: "Quantité vendue"
+    Montant_Total:
+      type: "float"
+      description: "Montant total de la vente"
+    Devise:
+      type: "string"
+      description: "Devise de la boutique"
+    Nom_Boutique:
+      type: "string"
+      description: "Nom de la boutique"
+    Ville:
+      type: "string"
+      description: "Ville de la boutique"
+    Pays:
+      type: "string"
+      description: "Pays de la boutique"
+
+  # Colonnes techniques
+  technical_columns:
+    - "_ingestion_timestamp"
+    - "_source_boutique"
+
+
+# Configuration des agrégations (Gold)
+# Configuration Gold Layer
+gold:
+  # Taux de conversion des devises vers EUR
+  currency_rates:
+    USD: 0.92
+    EUR: 1.0
+    JPY: 0.0062
+  
+  # Agrégations à créer
+  aggregations:
+    - name: "chiffre_affaire_global"
+      description: "CA global par mois"
+      group_by:
+        - "year(Date_Vente)"
+        - "month(Date_Vente)"
+      metrics:
+        - type: "sum"
+          column: "Montant_Total"
+          alias: "CA_Total"
+      order_by:
+        - "year(Date_Vente)"
+        - "month(Date_Vente)"
+    
+    - name: "chiffre_affaire_boutique"
+      description: "CA par boutique et par mois"
+      group_by:
+        - "year(Date_Vente)"
+        - "month(Date_Vente)"
+        - "Nom_Boutique"
+      metrics:
+        - type: "sum"
+          column: "Montant_Total"
+          alias: "CA_Total"
+        - type: "count"
+          column: "ID_Vente"
+          alias: "Nb_Ventes"
+      order_by:
+        - "year(Date_Vente)"
+        - "month(Date_Vente)"
+        - "Nom_Boutique"
+    
+    - name: "top_produits_quantite"
+      description: "Produits les plus vendus en quantité"
+      group_by:
+        - "Nom_Produit"
+        - "Catégorie"
+      metrics:
+        - type: "sum"
+          column: "Quantité"
+          alias: "Quantite_Totale"
+      order_by:
+        - column: "Quantite_Totale"
+          direction: "desc"
+      limit: 20
+    
+    - name: "top_produits_ca"
+      description: "Produits générant le plus de CA"
+      group_by:
+        - "Nom_Produit"
+        - "Catégorie"
+      metrics:
+        - type: "sum"
+          column: "Montant_Total"
+          alias: "CA_Total"
+        - type: "sum"
+          column: "Quantité"
+          alias: "Quantite_Totale"
+      order_by:
+        - column: "CA_Total"
+          direction: "desc"
+      limit: 20
+    
+    - name: "performance_categories"
+      description: "Performance par catégorie"
+      group_by:
+        - "Catégorie"
+      metrics:
+        - type: "sum"
+          column: "Montant_Total"
+          alias: "CA_Total"
+        - type: "sum"
+          column: "Quantité"
+          alias: "Quantite_Totale"
+        - type: "avg"
+          column: "Prix_Unitaire"
+          alias: "Prix_Moyen"
+        - type: "count"
+          column: "ID_Vente"
+          alias: "Nb_Ventes"
+      order_by:
+        - column: "CA_Total"
+          direction: "desc"
+logging:
+  level: "INFO"
