@@ -1,10 +1,10 @@
-name: CI - Databricks (tests + pipeline)
+name: CI - Databricks only (simple)
 
 on:
   pull_request:
     branches: [ "main" ]
   push:
-    branches: [ "develop" ]
+    branches: [ "main" ]
 
 jobs:
   databricks-ci:
@@ -17,42 +17,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v4
-        with:
-          python-version: '3.10'
-
-      - name: Build wheel
-        run: |
-          python -m pip install --upgrade pip
-          pip install build wheel
-          python -m build --wheel -o dist
-          ls -lah dist
-
-      - name: Find wheel
-        run: |
-          WHL=$(ls dist/*.whl | head -n1)
-          echo "WHL_FILE=$WHL" >> $GITHUB_ENV
-
-      - name: Upload wheel to DBFS
-        id: upload_wheel
-        uses: databricks/upload-dbfs-temp@v0
-        with:
-          local-path: ${{ env.WHL_FILE }}
-        env:
-          DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
-          DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
-
       - name: Run tests on Databricks
         uses: databricks/run-notebook@v0
         with:
           local-notebook-path: test.ipynb
-          libraries-json: |
-            [
-              { "whl": "${{ steps.upload_wheel.outputs.dbfs-file-path }}" },
-              { "pypi": { "package": "pytest" } },
-              { "pypi": { "package": "pyyaml" } }
-            ]
           new-cluster-json: >
             {
               "spark_version": "15.3.x-scala2.13",
@@ -67,10 +35,6 @@ jobs:
         uses: databricks/run-notebook@v0
         with:
           local-notebook-path: package.ipynb
-          libraries-json: |
-            [
-              { "whl": "${{ steps.upload_wheel.outputs.dbfs-file-path }}" }
-            ]
           new-cluster-json: >
             {
               "spark_version": "15.3.x-scala2.13",
